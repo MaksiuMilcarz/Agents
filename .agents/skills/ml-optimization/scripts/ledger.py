@@ -2,7 +2,8 @@
 """Deterministic experiment ledger, paired bootstrap statistics, and RUNS.md generator.
 
 Zero external dependencies (Python 3.9+ stdlib only).
-Part of the `ml-optimization` Agent Skill.
+Handles both stochastic evaluators (multi-run MDE) and deterministic evaluators
+(finite-sample per-example standard error / paired bootstrap CI).
 """
 
 from __future__ import annotations
@@ -63,40 +64,26 @@ def cmd_init(args: argparse.Namespace) -> int:
     for sub in ("work/harness", "work/variants", "work/logs", "work/artifacts"):
         (root / sub).mkdir(parents=True, exist_ok=True)
 
+    created = []
     ledger = root / "LEDGER.jsonl"
     if not ledger.exists():
         ledger.write_text("", encoding="utf-8")
+        created.append("LEDGER.jsonl")
 
-    scaffolds = {
-        "BRIEF.md": (
-            "# Brief\n"
-            "- **Objective (1 sentence, direction, units):**\n"
-            "- **Metric command:** `<cmd>` | **Baseline:** `<val>`\n"
-            "- **Hard constraints:**\n"
-            "- **Allowed / Forbidden (data & legitimacy policy):**\n"
-            "- **Budget & Kill criteria:**\n"
-            "- **Definition of Done:**\n"
-        ),
-        "METRIC.md": (
-            "# Metric Decomposition\n"
-            "- **Formula / code path:**\n"
-            "- **Direction:** maximize | minimize\n"
-            "- **Theoretical ceiling:** | **Practical optimum:**\n\n"
-            "| Term | Weight | Max | Floor | Headroom | Status |\n"
-            "|---|---|---|---|---|---|\n"
-        ),
-        "IDEAS.md": (
-            "# Structural Idea Backlog\n\n"
-            "| ID | Hypothesis / Mechanism | Est. Gain | Conf | Cost | Cheapest Probe | Status |\n"
-            "|---|---|---|---|---|---|---|\n"
-        ),
-    }
-    created = []
-    for fname, content in scaffolds.items():
-        target = root / fname
-        if not target.exists():
-            target.write_text(content, encoding="utf-8")
-            created.append(fname)
+    state_md = root / "STATE.md"
+    if not state_md.exists():
+        state_md.write_text(
+            "# Project State\n\n"
+            "## 1. Goal, Metric & Policy\n"
+            "- **Objective (direction, units):** \n"
+            "- **Exact Metric Command:** `` | **Baseline:** ``\n"
+            "- **Ceiling / Irreducible Floors:** \n"
+            "- **Data & Legitimacy Policy:** \n\n"
+            "## 2. Structural Ideas & Decisions\n"
+            "<!-- Track top structural hypotheses (EV/cost) and key decisions -->\n",
+            encoding="utf-8",
+        )
+        created.append("STATE.md")
 
     print(f"Initialized ML optimization workspace at {root} (created: {', '.join(created) or 'dirs only'})")
     return 0
@@ -131,9 +118,7 @@ def cmd_log(args: argparse.Namespace) -> int:
     return 0
 
 
-def paired_bootstrap_ci(
-    deltas: list[float], n_boot: int, seed: int
-) -> tuple[float, float]:
+def paired_bootstrap_ci(deltas: list[float], n_boot: int, seed: int) -> tuple[float, float]:
     n = len(deltas)
     if n == 0:
         return (0.0, 0.0)
@@ -154,16 +139,38 @@ def paired_bootstrap_ci(
 
 def cmd_compare(args: argparse.Namespace) -> int:
     if args.noise_floor:
-        run_means = [statistics.fmean(load_scores(p)) for p in args.noise_floor]
-        if len(run_means) < 2:
-            raise ValueError("--noise-floor requires at least 2 baseline score files")
+        all_runs = [load_scores(p) for p in args.noise_floor]
+        if not all_runs or not all_runs[0]:
+            raise ValueError("Score files for --noise-floor cannot be empty")
+        run_means = [statistics.fmean(r) for r in all_runs]
         mean_val = statistics.fmean(run_means)
-        std_val = statistics.stdev(run_means)
+
+        # Stochastic run-to-run variance (0.0 if single run or deterministic evaluator).
+        run_std = statistics.stdev(run_means) if len(run_means) >= 2 else 0.0
+        run_mde = 2.0 * run_std
+
+        # Finite-sample standard error across examples (valid even when evaluator is deterministic!).
+        first = all_runs[0]
+        sample_se = (statistics.stdev(first) / math.sqrt(len(first))) if len(first) >= 2 else 0.0
+        sample_mde = 2.0 * sample_se
+
+        effective_mde = max(run_mde, sample_mde)
+        source = "stochastic_runs" if run_mde > sample_mde else "finite_sample_se"
+        warnings: list[str] = []
+        if 1 < len(run_means) < 5 and run_std > 0:
+            warnings.append(f"Only k={len(run_means)} stochastic runs; prefer k>=5 for stable run-to-run MDE.")
+        if len(run_means) >= 2 and run_std == 0.0:
+            warnings.append("Evaluator is deterministic across runs (run_std=0); using finite-sample per-example SE for MDE.")
+
         result = {
             "runs": len(run_means),
+            "n_examples": len(first),
             "mean": round(mean_val, 8),
-            "std_of_mean": round(std_val, 8),
-            "mde_2sigma": round(2.0 * std_val, 8),
+            "run_std_of_mean": round(run_std, 8),
+            "finite_sample_se": round(sample_se, 8),
+            "effective_mde_2sigma": round(effective_mde, 8),
+            "mde_source": source,
+            "warnings": warnings,
         }
         print(json.dumps(result, indent=2))
         return 0
@@ -179,21 +186,24 @@ def cmd_compare(args: argparse.Namespace) -> int:
         raise ValueError("Score arrays are empty")
 
     sign = 1.0 if args.direction == "maximize" else -1.0
-    # Positive `gain` always means improvement in the desired direction.
     gains = [sign * (c - b) for b, c in zip(base, cand)]
     mean_base = statistics.fmean(base)
     mean_cand = statistics.fmean(cand)
     mean_gain = statistics.fmean(gains)
     median_gain = statistics.median(gains)
+    paired_se = (statistics.stdev(gains) / math.sqrt(len(gains))) if len(gains) >= 2 else 0.0
     ci_lo, ci_hi = paired_bootstrap_ci(gains, args.n_boot, args.seed)
 
-    # Worst-K tail check (bottom 5% or at least 1 example in direction of worse score).
+    # Worst-5% tail check (in direction of worse score).
     k = max(1, math.ceil(0.05 * len(base)))
     worst_base = sorted(sign * x for x in base)[:k]
     worst_cand = sorted(sign * x for x in cand)[:k]
     tail_gain = statistics.fmean(worst_cand) - statistics.fmean(worst_base)
 
-    threshold = max(args.mde, args.min_effect)
+    # If --mde omitted, default to paired finite-sample 2*SE.
+    effective_mde = args.mde if args.mde is not None else (2.0 * paired_se)
+    threshold = max(effective_mde, args.min_effect)
+
     if args.constraint_regression:
         verdict = "reject"
         reason = "hard constraint regression"
@@ -205,7 +215,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         reason = f"no positive improvement (gain={mean_gain:.6g}, ci95=[{ci_lo:.6g}, {ci_hi:.6g}])"
     else:
         verdict = "inconclusive"
-        reason = f"gain {mean_gain:.6g} within noise/threshold ({threshold:.6g}) or CI crosses 0"
+        reason = f"gain {mean_gain:.6g} within threshold ({threshold:.6g}) or CI crosses 0"
 
     out = {
         "n": len(base),
@@ -214,10 +224,11 @@ def cmd_compare(args: argparse.Namespace) -> int:
         "candidate_mean": round(mean_cand, 8),
         "paired_gain_mean": round(mean_gain, 8),
         "paired_gain_median": round(median_gain, 8),
+        "paired_se": round(paired_se, 8),
         "ci95_gain": [round(ci_lo, 8), round(ci_hi, 8)],
         "worst_5pct_tail_gain": round(tail_gain, 8),
         "improved_fraction": round(sum(1 for g in gains if g > 0) / len(gains), 4),
-        "threshold": threshold,
+        "threshold": round(threshold, 8),
         "verdict": verdict,
         "reason": reason,
     }
@@ -243,7 +254,6 @@ def cmd_summary(args: argparse.Namespace) -> int:
 
     base_rec = next((r for r in records if r.get("id") == args.baseline_id), records[0])
     base_val = base_rec.get("metrics", {}).get(metric)
-
     ordered = sorted(records, key=metric_val, reverse=reverse)
 
     lines = [
@@ -256,10 +266,7 @@ def cmd_summary(args: argparse.Namespace) -> int:
     ]
     for r in ordered:
         v = r.get("metrics", {}).get(metric)
-        if v is not None and base_val is not None:
-            delta_str = f"{float(v) - float(base_val):+.6g}"
-        else:
-            delta_str = "—"
+        delta_str = f"{float(v) - float(base_val):+.6g}" if (v is not None and base_val is not None) else "—"
         v_str = f"{float(v):.6g}" if v is not None else "—"
         notes = str(r.get("notes", "")).replace("|", "/")[:60]
         lines.append(
@@ -267,11 +274,8 @@ def cmd_summary(args: argparse.Namespace) -> int:
             f"| {r.get('dataset', '')} | {r.get('verdict', '')} | {notes} |"
         )
 
-    content = "\n".join(lines) + "\n"
     out_path = Path(args.output)
-    out_path.write_text(content, encoding="utf-8")
-
-    # Print compact stdout digest (top 10 rows only to keep output <= 2 KB).
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     preview = "\n".join(lines[: min(len(lines), 16)])
     print(f"Wrote {out_path} ({len(records)} runs).\n{preview}")
     return 0
@@ -281,8 +285,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Deterministic ML experiment ledger & paired stats CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    p_init = sub.add_parser("init", help="Initialize workspace directories and ledger files")
-    p_init.add_argument("dir", nargs="?", default=".", help="Project workspace directory")
+    p_init = sub.add_parser("init", help="Initialize work dirs, LEDGER.jsonl, and STATE.md if missing")
+    p_init.add_argument("dir", nargs="?", default=".")
     p_init.set_defaults(func=cmd_init)
 
     p_log = sub.add_parser("log", help="Append a validated record to LEDGER.jsonl")
@@ -296,17 +300,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_log.add_argument("--command", default="")
     p_log.add_argument("--overrides", default="{}")
     p_log.add_argument("--cost", default="{}")
-    p_log.add_argument("--base", default=None, help="Path to canonical base file (hashed)")
-    p_log.add_argument("--variant", default=None, help="Path to variant file (hashed)")
+    p_log.add_argument("--base", default=None)
+    p_log.add_argument("--variant", default=None)
     p_log.add_argument("--notes", default="")
     p_log.set_defaults(func=cmd_log)
 
-    p_cmp = sub.add_parser("compare", help="Paired bootstrap comparison or baseline noise-floor MDE")
+    p_cmp = sub.add_parser("compare", help="Paired bootstrap comparison or noise-floor MDE")
     p_cmp.add_argument("--baseline", help="JSON file of per-example baseline scores")
     p_cmp.add_argument("--candidate", help="JSON file of per-example candidate scores")
-    p_cmp.add_argument("--noise-floor", nargs="+", help="k>=2 baseline score files to estimate MDE")
+    p_cmp.add_argument("--noise-floor", nargs="+", help="1+ baseline score JSON files (handles deterministic & stochastic)")
     p_cmp.add_argument("--direction", default="maximize", choices=["maximize", "minimize"])
-    p_cmp.add_argument("--mde", type=float, default=0.0)
+    p_cmp.add_argument("--mde", type=float, default=None, help="Override MDE (default: paired 2*SE)")
     p_cmp.add_argument("--min-effect", type=float, default=0.0)
     p_cmp.add_argument("--constraint-regression", action="store_true")
     p_cmp.add_argument("--n-boot", type=int, default=2000)
@@ -325,8 +329,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    parser = build_parser()
-    args = parser.parse_args()
+    args = build_parser().parse_args()
     try:
         return args.func(args)
     except Exception as exc:

@@ -1,6 +1,6 @@
 ---
 name: verify-and-ship
-description: Independently verify changes in the exact target environment, run adversarial edge-case checks, clean scratch artifacts, and produce a concise evidence-backed final report. Use before declaring any non-trivial software or ML task complete.
+description: Use BEFORE declaring any non-trivial software, scientific, or ML task complete, merged, or submitted. Enforces exact-environment verification, anti-reward-hacking diff audits, adversarial edge-case testing, scratch cleanup, and a concise evidence-backed final report. Do NOT use mid-exploration or for trivial 1-line fixes.
 ---
 
 # Verify and Ship
@@ -12,30 +12,29 @@ description: Independently verify changes in the exact target environment, run a
 ## Five-Step Verification Protocol
 
 ### 1. Environment & Command Parity
-- Run the **exact** CI, test, or grading command verbatim in the target environment (same container, pinned dependencies, same interpreter/flags).
-- A local approximation is a pilot, never a ship gate.
+- Run the **exact** CI, test, or grading command verbatim in the target environment (same container, interpreter, dependencies, flags). A local approximation is a pilot, never a ship gate.
 
 ### 2. Reference Comparison
-- Compare the verified output against the recorded baseline, spec target, or prior commit.
-- A number or green test without a baseline comparison is incomplete evidence.
+- Compare verified output against the recorded baseline, spec target, or prior commit in `STATE.md`. A number or green check without a baseline is incomplete evidence.
 
-### 3. Adversarial Pass (Try to Falsify)
+### 3. Anti-Reward-Hacking & Adversarial Pass
 Ask *"what would make this fail?"* before *"does this look right?"*:
-- **Boundary & edge cases:** empty inputs, nulls, NaNs, zero-length collections, large inputs, invalid shapes/schemas.
-- **Determinism & clean start:** re-run from a clean state or multiple seeds (if stochastic) to rule out flaky passes or stale caches.
-- **Fresh-context check (high-stakes changes):** For security, data integrity, money, irreversible actions, or gameable metrics, run an isolated read-only Verifier subagent that did *not* author the code to counter confirmation bias.
+- **Evaluator / test integrity audit:** Inspect `git diff` to confirm **zero tests, assertions, or frozen evaluator logic were weakened, skipped, or hardcoded** to force a pass.
+- **Boundary & edge cases:** Empty inputs, nulls, NaNs/Infs, shape/unit mismatches, clean-start determinism (or multi-seed mean + CI + worst case if stochastic).
+- **Fresh-context check (high-stakes):** For security, data integrity, irreversible actions, or gameable ML metrics, run an isolated read-only Verifier subagent that did *not* author the code.
 
 ### 4. Artifact Integrity & Cleanup
-- Review the full diff (`git diff --stat` and targeted inspection): confirm one clear reason per change, zero unintended edits, zero dev forks, zero secrets/credentials.
-- Confirm the shipped artifact is the exact version that was verified (commit SHA or content hash) and that the revert path is clear.
-- Stop orphaned background processes and remove temporary scratch directories while retaining durable evidence (tests, ledger, reports).
+- Review full diff (`git diff --stat`): one clear reason per change, zero dev forks, zero stray debug prints or secrets.
+- Confirm the verified commit/hash matches what ships and that the revert path is clear.
+- Stop orphaned background processes and remove temporary scratch directories/worktrees while preserving durable evidence (`STATE.md`, tests, `LEDGER.jsonl`).
 
 ### 5. Calibrated Final Report
-Present a compact, evidence-first summary (≤ 15 lines for routine work; structured template for major work):
-- **Result:** exact verified outcome vs. baseline + exact command & environment.
-- **Changes:** modified files + concise rationale.
-- **Tried & rejected** (if applicable): negative results worth preserving.
-- **Residual risk:** explicitly state what was *not* tested or could still fail.
-- **Reproduce:** 1–3 exact commands from clean state to verified result.
+Present a concise, evidence-first summary (≤ 15 lines for routine work):
+- **Result:** exact verified metric/outcome vs. baseline + exact command & environment.
+- **Changes:** modified files + 1-line rationale.
+- **Visual / Diagnostic Evidence** (if applicable): artifact paths + compact numeric summary.
+- **Tried & Rejected:** negative results worth preserving.
+- **Residual Risk:** what was *not* tested or could still fail.
+- **Reproduce:** 1–3 exact commands from clean state.
 
-Load [references/checklists.md](references/checklists.md) for the full pre-ship checklist and final report template.
+Load [references/checklists.md](references/checklists.md) for the pre-ship checklist and report template.

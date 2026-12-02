@@ -1,7 +1,6 @@
-# Handoff & State Templates
+# Optional `features.json` Template (Multi-Day Feature Builds)
 
-## `features.json` (Default-Fail Requirement Tracker)
-Never delete items or loosen checks without explicit user approval.
+Use only when a project has >5 discrete deliverables; otherwise track progress directly in `STATE.md`. Never delete items or loosen checks without explicit user approval.
 
 ```json
 {
@@ -10,35 +9,12 @@ Never delete items or loosen checks without explicit user approval.
   "features": [
     {
       "id": "F01",
-      "category": "core|ui|api|infra|ml",
-      "description": "Concrete user-observable capability",
+      "description": "Concrete observable capability",
       "depends_on": [],
-      "verify_command": "<exact command or e2e check>",
+      "verify_command": "<exact command>",
       "passes": false,
-      "verified_commit": null,
-      "notes": ""
+      "verified_commit": null
     }
   ]
 }
-```
-
-## `PROGRESS.md` (Append-Only Session Handoff Log)
-Keep each session entry ≤15 lines so cold-start reads stay fast.
-
-```markdown
-# Progress Log
-
-## Environment & Commands
-- Setup: `<cmd>`
-- Smoke test: `<cmd>`
-- Full verification: `<cmd>`
-
----
-
-## Session 2026-XX-XX — [F01] <short title>
-- **Completed:** <1–2 bullets with file paths>
-- **Verified by:** `<exact command>` -> PASS (<key metric/count>)
-- **Commit:** `<short-sha>`
-- **Decisions / Gotchas:** <non-obvious facts next session must not re-derive>
-- **Next task:** `F02` (<1-line starting hint>)
 ```

@@ -1,26 +1,16 @@
-# Model-Agnostic Agentic Engineering Workflow (v2.0)
+# Model-Agnostic Agentic Engineering Workflow (v3.0)
 
-
-
-# USAGE: init-agents
-
-
-
-A progressive-disclosure, harness-agnostic workflow built on open standards (**`AGENTS.md`** + **`agentskills.io` `SKILL.md`**) with deterministic Python guardrails.
-
-Designed to work unchanged across **Deepseek Harness, Claude Code, Antigravity, Cursor, Gemini CLI, GitHub Copilot**.
+Lean, progressive-disclosure workflow built on **`AGENTS.md`** + **`.agents/skills/` (`agentskills.io`)**, tuned for **Gemini (Antigravity / Gemini CLI)** and **DeepSeek in DeepSeek Harness (DSH)**—with zero boilerplate transported into your projects.
 
 ---
 
-## Why v2.0 Exists (Key Shifts from Legacy Monoliths)
+## Core Design Principles (v3.0)
 
-| Legacy v1 (`archive/`) | v2.0 Progressive Disclosure | Why It Matters |
-|---|---|---|
-| `AGENTS.md` = 604 lines / 36 KB (~9K tokens), silently truncated by harnesses | `AGENTS.md` = ~75 lines / ~4 KB (~950 tokens) | Prevents context rot, truncation, and 20–34% token tax on every turn |
-| `HyperParameterTunnerAGENTS.md` = 961 lines / 54 KB manually pasted into chat | `.agents/skills/ml-optimization/` (auto-discovered on demand) | Loads ~40 tokens at startup; deep guides load only per phase |
-| Duplicated roles, templates, and conflicting limits across 2 files | Single source of truth (`AGENTS.md` invariants + modular skills) | Zero rule drift |
-| Prose-only instructions ("log JSONL", "run paired stats", "keep it short") | Executable stdlib Python scripts (`ledger.py`, `validate_workflow.py`) | Deterministic enforcement > asking an LLM to remember |
-| DeepSeek Harness-specific appendix | Capability-based instructions + thin shims via `install.sh` | Truly model- and harness-agnostic |
+1. **Ultra-lean root `AGENTS.md` (~55 lines / ~3.4 KB):** Leaves room in every target project for real, high-signal project commands and repo-specific gotchas.
+2. **One living state file (`STATE.md`):** Replaces 10+ overlapping tracking files (`CHARTER`, `BRIEF`, `SPEC`, `PLAN`, `PROGRESS`, `DATA_CARD`) with a single scannable file—zero sync hell.
+3. **Align before code + Intentional `/clear` resets:** Complex/from-scratch problems start with conversation, data/EDA understanding, and an aligned iteration spec before writing solution code—resetting context cleanly between Align → Build → Review.
+4. **Text + visual parity:** Every saved plot/montage is paired with a compact text/JSON diagnostic digest so both text-only models (DeepSeek in DSH) and multimodal models (Gemini) stay accurate.
+5. **Clean transport:** `init-agents` copies **only** `AGENTS.md` and `.agents/skills/` into your project (no `scripts/` folder clutter).
 
 ---
 
@@ -28,79 +18,49 @@ Designed to work unchanged across **Deepseek Harness, Claude Code, Antigravity, 
 
 ```text
 .
-├── AGENTS.md                           # Tier 1: Always-on invariants, task routing & skill catalog (<=100 lines / <=5 KB)
-├── .agents/skills/                     # Tier 2 & 3: Open Agent Skills standard (loaded on demand)
-│   ├── zero-to-one-problem-solving/    # Complex from-scratch loop: Charter -> Data/EDA -> Grill-Me -> Vertical Slice -> Viz -> Iterate
-│   │   ├── SKILL.md
-│   │   ├── references/                 # Domain playbooks (Neuro, MRI, RF, VLM, Robotics) & artifact templates
-│   │   └── scripts/project_init.py     # Deterministic project scaffolding & iteration advancement CLI
-│   ├── spec-and-plan/                  # Requirements grilling, SPEC.md, PLAN.md, kill criteria (existing repos)
-│   ├── long-running-harness/           # Multi-session continuity (features.json, PROGRESS.md, git checkpoints)
-│   ├── multi-agent-orchestration/      # Disjoint write scopes, spawn contracts, fresh-context verifiers
-│   ├── verify-and-ship/                # Environment parity, adversarial checks, calibrated final report
-│   └── ml-optimization/                # Dual-loop ML optimizer (oracle -> diagnosis -> structure vs params -> stats)
-│       ├── SKILL.md
-│       ├── references/                 # Phase-specific deep guides (metric/oracle, structure, stats, domain matrix)
-│       └── scripts/ledger.py           # Deterministic JSONL ledger, sha256 hashing, paired bootstrap CI & RUNS.md
-├── scripts/
-│   ├── validate_workflow.py            # Enforces AGENTS.md token/line budget, SKILL.md spec & link integrity
-│   └── install.sh                      # Drops workflow into any project (+ optional Claude/Cursor/Gemini shims)
-└── archive/                            # Original v1 files preserved for reference
+├── AGENTS.md                           # Tier 1: Always-on rules, routing (Spike/S/M/G/ML) & skill catalog
+├── .agents/skills/                     # Tier 2 & 3: On-demand skills (auto-discovered by Gemini & DSH)
+│   ├── zero-to-one-problem-solving/    # Hard from-scratch projects (MRI, Neuro, RF, VLM, Robotics): Align -> EDA -> Grill -> Slice -> Viz -> Iterate
+│   ├── ml-optimization/                # Metric-pushing on working pipelines (oracle, paired bootstrap ledger.py, structure vs params)
+│   ├── spec-and-plan/                  # Ambiguous features/refactors in existing repos
+│   ├── long-running-harness/           # Multi-session continuity (STATE.md + optional features.json + git checkpoints)
+│   ├── multi-agent-orchestration/      # Disjoint parallel work (git worktrees) & fresh-context verifiers
+│   └── verify-and-ship/                # Exact-env parity, anti-reward-hacking diff audit, residual-risk report
+├── scripts/install.sh                  # Local (`init-agents`) & remote (`curl | bash`) installer (NOT copied to target repos)
+└── archive/                            # Original v1 monoliths preserved for reference
 ```
 
 ---
 
-## Quickstart
+## How to Use
 
-### 1. Validate this repository
+### 1. Install into any project folder (from inside that folder)
+With your `init-agents` alias (`alias init-agents="/Users/maksiuuuuuuu/Desktop/Agents/scripts/install.sh"`):
 ```bash
-python3 scripts/validate_workflow.py
+init-agents                 # Copies AGENTS.md + .agents/skills/ (ready natively for Gemini/Antigravity & DSH)
+init-agents --gemini        # Also adds a 1-line GEMINI.md shim (for Gemini CLI)
+init-agents --update        # Refreshes .agents/skills/ in-place WITHOUT overwriting your customized AGENTS.md
+```
+Then fill in **Section 4 (`Project Context`)** of the project's `AGENTS.md` with its exact smoke/test/eval commands and gotchas.
+
+### 2. Download on any remote machine / GPU server (once pushed to GitHub)
+```bash
+curl -fsSL https://raw.githubusercontent.com/MaksiuMilcarz/Agents/main/scripts/install.sh | bash -s --
 ```
 
-### 2. Install into any project repository
-```bash
-# Copy into a target repo (add --claude, --cursor, --gemini as needed, or --symlink to stay synced):
-./scripts/install.sh /path/to/your-project --claude --cursor --gemini
-```
-Then edit **Section 5 (Project Commands)** in the target repo's `AGENTS.md` with its exact test/lint/build commands.
-
-### 3. Global (all-repos) installation
-- **Codex / Antigravity / OpenCode / Copilot:** Copy or symlink `AGENTS.md` and `.agents/skills/` into your tool's global config directory (e.g., `~/.agents/skills/` or `~/.codex/AGENTS.md`).
-- **Claude Code:** Symlink `~/.agents/skills` → `~/.claude/skills` and point `~/.claude/CLAUDE.md` to `@/path/to/Agents/AGENTS.md`.
-
-### 4. Starting a Complex From-Scratch Project (`zero-to-one-problem-solving`)
+### 3. Starting a Hard From-Scratch Project
 ```bash
 Z2O=.agents/skills/zero-to-one-problem-solving/scripts/project_init.py
-
-# Scaffold Charter, Data Card, Iteration 1 spec, and src/eda/ (after Stage 0 alignment)
-python3 "$Z2O" init ./my-mri-project --name "Accelerated MRI Recon" --domain mri
-
-# Check current alignment & iteration status
-python3 "$Z2O" status ./my-mri-project
-
-# Archive iter_01 spec snapshot and advance cleanly to Iteration 02
-python3 "$Z2O" next-iter ./my-mri-project --goal "Add k-space data consistency layer"
+python3 "$Z2O" init . --name "My MRI Project" --domain mri     # creates STATE.md + src/eda/inspect_data.py
+python3 "$Z2O" next-iter . --goal "Fix #1 failure bucket"      # snapshots STATE.md & advances to Iter N+1
 ```
 
-### 5. Using the ML Optimization Ledger CLI
+### 4. Deterministic ML Experiment Ledger & Paired Stats
 ```bash
 LEDGER=.agents/skills/ml-optimization/scripts/ledger.py
-
-# Initialize workspace
-python3 "$LEDGER" init ./my-ml-project
-
-# Log a run (auto-hashes base & variant files)
-python3 "$LEDGER" log --ledger ./my-ml-project/LEDGER.jsonl \
-  --phase baseline --name baseline_v1 --metrics '{"val_auc": 0.842}' --verdict baseline
-
-# Estimate noise floor (MDE) from k>=2 baseline score JSON files
-python3 "$LEDGER" compare --noise-floor base_r1.json base_r2.json base_r3.json
-
-# Paired bootstrap comparison (95% CI, worst-5% tail check, keep/reject/inconclusive verdict)
-python3 "$LEDGER" compare --baseline base_scores.json --candidate cand_scores.json \
-  --direction maximize --mde 0.002
-
-# Auto-generate RUNS.md leaderboard
-python3 "$LEDGER" summary --ledger ./my-ml-project/LEDGER.jsonl \
-  --output ./my-ml-project/RUNS.md --metric val_auc --direction maximize
+python3 "$LEDGER" init .
+python3 "$LEDGER" compare --noise-floor base_scores.json       # works for both deterministic & stochastic evals!
+python3 "$LEDGER" compare --baseline base.json --candidate cand.json --direction maximize
+python3 "$LEDGER" log --phase structure --name cross_signal --metrics '{"score": 0.845}' --verdict keep
+python3 "$LEDGER" summary --metric score --direction maximize
 ```

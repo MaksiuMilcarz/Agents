@@ -1,50 +1,42 @@
 ---
 name: long-running-harness
-description: Manage multi-session ("shift-work") agentic coding across multiple context windows without state loss, context rot, or premature victory. Use when a project spans multiple sessions, hours, or features that cannot safely finish in one clean context window.
+description: Use ONLY when a project spans multiple sessions or context windows and requires durable handoff state (`STATE.md` + optional `features.json`) and clean git checkpoints to prevent context rot or premature victory. Do NOT use for single-session tasks.
 ---
 
-# Long-Running Harness (Cross-Session Continuity)
+# Long-Running Harness (Multi-Session Continuity)
 
-Solves the **shift-work problem**: when tasks outlive a single context window, agents lose track of global state, duplicate work, or declare victory early. Persist state in clean filesystem artifacts and atomic git commits so any fresh session can resume in <60 seconds.
+Solves the **shift-work problem** across fresh chats (`/clear`) in Gemini or DeepSeek (DSH): every new session recovers full context from **one `STATE.md` file** + `git log` + optional `features.json` in <60 seconds.
 
 ---
 
-## Architecture: Initializer vs. Worker Sessions
+## Session 0 — Initialize Once
+1. Confirm git is clean with a working fast smoke command (`make smoke` or exact CLI).
+2. Create `STATE.md` (goal, smoke/test commands, known gotchas, backlog).
+3. If building many discrete features (>5), add `features.json` where every item starts `"passes": false` (default-fail contract). Never flip `"passes": true` without executing its verification command.
+4. Commit the clean baseline.
 
-### Session 0 — Initializer (Run Once)
-1. **Verify workspace & VCS:** Ensure git is initialized with a clean baseline commit and the repo's smoke-test/setup command works.
-2. **Create `features.json` (Default-Fail Contract):** Break the project into granular, independently testable requirements. Every item starts `"passes": false`. Never mark an item `"passes": true` without executing its verification command.
-3. **Create `PROGRESS.md`:** Record the baseline command, environment setup, current architecture map, and the ordered backlog pointer.
-4. **Commit the harness state:** Make a clean initial commit so future sessions can always diff or roll back to a known-good state.
+---
 
-### Sessions 1..N — Incremental Worker Loop
-Every new session follows this exact startup-work-handoff cycle:
+## Sessions 1..N — Fresh-Context Worker Loop
 
-#### 1. Cold-Start Re-Orientation (First Turn Only)
-Run **one** batched read/shell step to recover state:
-- Read `PROGRESS.md` (tail/current status) and `features.json` (filter `"passes": false`).
+### 1. Cold-Start Re-Orientation (First Turn Only)
+In **one** batched step:
+- Read `STATE.md` (and incomplete items in `features.json`, if present).
 - Run `git status --short && git log --oneline -n 5`.
-- Run the fast baseline smoke test to confirm the repo is healthy before editing. If broken, **fix the regression first** before starting new features.
+- Run the fast smoke test. **If broken, fix the regression first** before starting new work.
 
-#### 2. Pick Exactly ONE Increment
-- Select the highest-priority incomplete item from `features.json` whose dependencies pass.
-- Do **not** attempt to build the entire remaining backlog in one session; small verified increments beat big broken diffs.
+### 2. Pick Exactly ONE Verified Increment
+- Pick the highest-priority incomplete task/feature whose dependencies pass.
+- Do not try to finish the entire backlog in one context window.
 
-#### 3. Implement & Verify End-to-End
-- Write or update the automated test / real runtime check first (unit, integration, or UI/browser verification where applicable).
-- Implement the minimal change to pass.
-- Run both the feature's exact verification command **and** the regression suite.
+### 3. Build & Verify (No Reward Hacking)
+- Write or run the failing test / sanity check first.
+- Implement the minimal change to pass. **Never weaken or delete existing tests to make them pass.**
+- Run both the feature check and regression suite.
 
-#### 4. Clean Checkpoint & Handoff (Before Ending Session)
-- Update `features.json`: flip `"passes": true` **only** after observing a passing run, and record the exact verification command + commit hash. Never delete or silently weaken acceptance criteria.
-- Append a concise handoff entry (≤15 lines) to `PROGRESS.md`: what shipped, verification evidence, decisions made, known blockers, and the exact next task ID.
-- Leave a **clean git commit** with a clear message referencing the feature/decision ID (`feat(F03): ...`). Never leave half-broken uncommitted changes at handoff.
+### 4. Clean Checkpoint & Handoff
+- Update `STATE.md` (`## History & Decisions`, ≤8 lines): what shipped, exact command + result, commit SHA, gotchas not to re-derive, and exact next task.
+- Update `features.json` (if used) with `"passes": true` + commit SHA.
+- Leave a **clean git commit** (`feat(F03): ...`). Prompt the user to start a **fresh chat (`/clear`)** for the next increment.
 
----
-
-## Anti-Patterns Prevented
-- **Premature victory:** `features.json` is the ground truth; the project is not done while any required item is `"passes": false`.
-- **Context-compaction amnesia:** `PROGRESS.md` + `git log` replace relying on lossy chat summaries.
-- **Snowballing broken builds:** Smoke-testing at session start + atomic commits per feature guarantees instant rollback.
-
-Load [references/handoff-templates.md](references/handoff-templates.md) when initializing `features.json` or `PROGRESS.md`.
+Load [references/handoff-templates.md](references/handoff-templates.md) only when creating `features.json`.

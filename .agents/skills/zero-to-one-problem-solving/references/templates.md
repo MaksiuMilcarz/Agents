@@ -1,90 +1,35 @@
-# Zero-to-One Templates
+# Unified Living State Template (`STATE.md`)
 
-Keep every file short, scannable, and decision-oriented. Update files before changing code when direction shifts.
+Use **ONE** living `STATE.md` file per project instead of maintaining separate `CHARTER.md`, `DATA_CARD.md`, `SPEC.md`, `PLAN.md`, and `PROGRESS.md` files. Fill sections progressively as you reach each stage (never leave stale `<placeholder>` lines behind).
 
----
-
-## 1. `CHARTER.md` (Stage 0 — ≤15 Lines, Written Before Code)
 ```markdown
-# Project Charter: <Project Name>
-- **Domain & Core Question:** <1–2 sentences: phenomenon, input -> output, units>
-- **Why It Matters / End Goal:** <concrete outcome>
-- **Trivial Baseline:** <simplest benchmark we must beat>
-- **Success Signal (Iteration 1):** <observable metric + visual check>
-- **Explicit Non-Goals (Not Now):** <what we refuse to build in Iteration 1>
-- **Top 3 Riskiest Unknowns:**
-  1. <assumption that could invalidate approach>
-  2. <data/physics bottleneck>
-  3. <evaluation/feasibility risk>
-- **Constraints:** <compute, latency, hardware, privacy/licensing, timeline>
-```
+# Project State: <Project Name>
 
----
+## 1. Goal & Constraints (Stage 0)
+- **Domain & Mapping:** <input -> output, units, physical/math invariants>
+- **Trivial Baseline:** <simplest benchmark to beat>
+- **Verifier Commands:** smoke `<cmd>` | eval `<cmd>`
+- **Explicit Non-Goals:** <out of scope now>
+- **Top Riskiest Unknowns:** (1) ... (2) ... (3) ...
+- **Data / Legitimacy Policy:** <dev vs holdout rules; allowed vs forbidden>
 
-## 2. `DATA_CARD.md` (Stage 1 — What the Data IS and IS NOT)
-```markdown
-# Data Card
-- **Source & Version:** <dataset / sensor / simulator + version or hash>
-- **Inspection Command:** `python3 src/eda/inspect_data.py` | **Visuals:** `artifacts/eda/`
+## 2. Data & Verified Facts (Stage 1 — Update Only With Evidence)
+- **Source & Version:** <dataset / sensor / simulator> | **EDA:** `python3 src/eda/inspect_data.py` -> `artifacts/eda/`
+- **What Data IS:** <modality, shape, dtype, units, N samples, label provenance>
+- **What Data IS NOT:** <missing regimes, artifacts, confounders, hard limits>
+- **Leakage Axis (MUST split by):** <subject / session / time / scene>
+- **Verified Findings:** <NaN/Inf counts, outliers, class/SNR balance, key gotchas>
 
-## What This Data IS
-- **Modality, Shape & Units:** <e.g., 3D float32 MRI volumes (H,W,D), 1mm isotropic, NIfTI RAS>
-- **Size & Coverage:** <N samples, M subjects/sessions, regimes covered>
-- **Labels / Targets:** <how produced, precision, known noise>
-
-## What This Data IS NOT (Limitations & Confounders)
-- <missing regimes, acquisition artifacts, selection biases, label gaps>
-
-## Hygiene & Split Contract
-- **Leakage Axis (MUST group/split by):** <subject / time / scene / session>
-- **Sanity Findings:** <NaNs, outliers, clipping, class imbalance — exact counts>
-- **Data Hypotheses:** <transformations, filtering, or curation ideas to test later>
-```
-
----
-
-## 3. `ITERATION.md` (Stage 2 — Locked Current Iteration Spec)
-```markdown
-# Iteration <NN>: <Short Goal>
+## 3. Current Iteration — Iter <NN>: <Short Goal> (Stage 2)
 - **Status:** aligning | building | evaluating | complete
-- **Core Hypothesis:** <If we do X, metric/behavior Y should change by Z because ...>
-- **Single New Ingredient:** <the ONE major change in this iteration>
+- **Single New Ingredient:** <the ONE major change this iteration>
+- **Hypothesis:** <If X, metric/behavior Y changes by Z because ...>
+- **I/O Contract:** `<input shape/units> -> <output shape/units>`
+- **Sanity Gates:** boundary input check + <overfit-1-batch | synthetic truth> + invariants
+- **Visual & Digest Outputs:** `artifacts/iter_<NN>/` (PNGs + `diagnostics.json`)
+- **Kill Criterion:** <numeric/behavioral condition that stops this direction>
+- **Parking Lot (Deferred):** <good ideas explicitly NOT built in this iteration>
 
-## Scope & I/O Contract
-- **In Scope:** <minimal vertical slice>
-- **Parking Lot (Deferred to Later Iterations):** <good ideas explicitly NOT built now>
-- **Interface:** `<input type/shape/units> -> <output type/shape/units>`
-
-## Verification & Sanity Gates
-- **Sanity Check:** <overfit-1-batch / synthetic ground-truth recovery / unit check>
-- **Eval Command:** `<exact command>` | **Reference Baseline:** `<value>`
-- **Native Visuals to Generate:** `<exact plots/montages saved to iterations/iter_NN/>`
-- **Kill Criterion:** <condition that forces stopping or pivoting>
-```
-
----
-
-## 4. `iterations/iter_NN/REPORT.md` (Stage 5 & 6 — Learnings & Next Move)
-```markdown
-# Iteration <NN> Report: <Short Goal>
-
-## 1. Outcome vs. Baseline
-- **Command:** `<exact eval command>`
-- **Result:** `<primary metric>` (baseline: `<before>`, delta: `<+/-x>`)
-- **Sanity Checks:** <PASS/FAIL — boundary input viz, overfit/synthetic truth, invariants>
-
-## 2. Visual & Error Analysis (Worst-K Inspection)
-- **Visual Artifacts:** `iterations/iter_NN/<plots>`
-- **Error Taxonomy (ranked by metric impact):**
-  1. `<failure bucket A>` (~X% of error): <observed native-modality cause>
-  2. `<failure bucket B>` (~Y% of error): <observed cause>
-
-## 3. What We Learned
-- **Confirmed:** <facts backed by measurements>
-- **Falsified:** <hypotheses disproven — do not repeat>
-- **Complexity Pruned:** <dead code/ideas removed before next iteration>
-
-## 4. Next Iteration Proposal (Requires Alignment)
-- **Recommended Move:** <data/repr pivot | single structural fix | handoff to ml-optimization | ship>
-- **Proposed Iter <NN+1> Goal:** <1 sentence targeting #1 failure bucket>
+## 4. History & Decisions (Append 5–8 Lines Per Completed Iteration)
+- **Iter 01 (`<commit-sha>`):** <what we built> | Metric: `<val>` (baseline `<base>`, delta `<+/-x>`) | Sanity: PASS | Top failure bucket: <X% cause> | Learned/Falsified: <1 line> | Pruned: <dead code removed> | Next: <Iter 02 goal>
 ```

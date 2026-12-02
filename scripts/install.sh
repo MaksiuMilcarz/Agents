@@ -1,34 +1,32 @@
 #!/usr/bin/env bash
-# Install this model-agnostic AGENTS.md + .agents/skills/ workflow into a target directory.
-# Works both locally and remotely via `curl -fsSL ... | bash -s -- [target] [flags]`.
+# Install this AGENTS.md + .agents/skills/ workflow into any project folder.
+# Transports ONLY AGENTS.md and .agents/skills/ (no scripts/ clutter in target projects).
+# Works both locally (via `init-agents`) and remotely via `curl -fsSL ... | bash -s --`.
 #
 # Usage:
-#   ./scripts/install.sh [target-dir (default: .)] [--symlink] [--all] [--claude] [--cursor] [--gemini] [--aider] [--cline]
+#   init-agents [target-dir (default: .)] [--update] [--force-agents] [--gemini]
 set -euo pipefail
 
 REPO_URL="${AGENTS_REPO_URL:-https://github.com/MaksiuMilcarz/Agents.git}"
 REPO_BRANCH="${AGENTS_REPO_BRANCH:-main}"
 
 TARGET="."
-MODE="copy"
-ADD_CLAUDE=0
-ADD_CURSOR=0
+UPDATE=0
+FORCE_AGENTS=0
 ADD_GEMINI=0
-ADD_AIDER=0
-ADD_CLINE=0
 TARGET_SET=0
 
 for arg in "$@"; do
   case "$arg" in
-    --symlink) MODE="symlink" ;;
-    --all)     ADD_CLAUDE=1; ADD_CURSOR=1; ADD_GEMINI=1; ADD_AIDER=1; ADD_CLINE=1 ;;
-    --claude)  ADD_CLAUDE=1 ;;
-    --cursor)  ADD_CURSOR=1 ;;
-    --gemini)  ADD_GEMINI=1 ;;
-    --aider)   ADD_AIDER=1 ;;
-    --cline)   ADD_CLINE=1 ;;
+    --update|-u)    UPDATE=1 ;;
+    --force-agents) FORCE_AGENTS=1 ;;
+    --gemini|--all) ADD_GEMINI=1 ;;
     -h|--help)
-      echo "Usage: $0 [target-dir (default: .)] [--symlink] [--all] [--claude] [--cursor] [--gemini] [--aider] [--cline]"
+      echo "Usage: $0 [target-dir (default: .)] [--update] [--force-agents] [--gemini]"
+      echo "  default        Copy AGENTS.md + .agents/skills/ into target dir (skips existing)"
+      echo "  --update, -u   Refresh .agents/skills/ in-place (preserves your customized AGENTS.md)"
+      echo "  --force-agents Overwrite AGENTS.md too (only use if you haven't customized it)"
+      echo "  --gemini       Also create a 1-line GEMINI.md shim for Gemini CLI"
       exit 0
       ;;
     --*)
@@ -55,7 +53,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Detect whether running locally inside the repo or remotely (e.g. piped via curl | bash).
+# Detect local repo vs remote piped execution (`curl | bash`).
 SRC_ROOT=""
 if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -66,96 +64,43 @@ if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
 fi
 
 if [[ -z "$SRC_ROOT" ]]; then
-  if [[ "$MODE" == "symlink" ]]; then
-    echo "ERROR: --symlink requires a local clone, not remote curl execution." >&2
-    exit 1
-  fi
   TMP_CLONE="$(mktemp -d)"
   echo "Downloading workflow from ${REPO_URL} (${REPO_BRANCH})..."
   git clone --depth 1 --branch "$REPO_BRANCH" --quiet "$REPO_URL" "$TMP_CLONE"
   SRC_ROOT="$TMP_CLONE"
 fi
 
-mkdir -p "$TARGET/.agents" "$TARGET/scripts"
+mkdir -p "$TARGET/.agents"
 TARGET_ABS="$(cd "$TARGET" && pwd)"
 
-install_item() {
-  local src="$1"
-  local dst="$2"
-  if [[ -e "$dst" || -L "$dst" ]]; then
-    echo "SKIP (already exists): $dst"
-    return 0
-  fi
-  if [[ "$MODE" == "symlink" ]]; then
-    ln -s "$src" "$dst"
-    echo "LINKED: $dst -> $src"
-  else
-    cp -R "$src" "$dst"
-    echo "COPIED: $dst"
-  fi
-}
-
-install_item "${SRC_ROOT}/AGENTS.md" "${TARGET_ABS}/AGENTS.md"
-install_item "${SRC_ROOT}/.agents/skills" "${TARGET_ABS}/.agents/skills"
-install_item "${SRC_ROOT}/scripts/validate_workflow.py" "${TARGET_ABS}/scripts/validate_workflow.py"
-
-if [[ "$ADD_CLAUDE" -eq 1 ]]; then
-  if [[ ! -e "${TARGET_ABS}/CLAUDE.md" ]]; then
-    printf '@AGENTS.md\n' > "${TARGET_ABS}/CLAUDE.md"
-    echo "CREATED: ${TARGET_ABS}/CLAUDE.md (thin @AGENTS.md shim)"
-  else
-    echo "SKIP (already exists): ${TARGET_ABS}/CLAUDE.md"
-  fi
-  mkdir -p "${TARGET_ABS}/.claude"
-  if [[ ! -e "${TARGET_ABS}/.claude/skills" && ! -L "${TARGET_ABS}/.claude/skills" ]]; then
-    ln -s ../.agents/skills "${TARGET_ABS}/.claude/skills"
-    echo "LINKED: ${TARGET_ABS}/.claude/skills -> ../.agents/skills"
-  fi
+# 1. Install AGENTS.md (never silently overwrite customized project AGENTS.md).
+if [[ ! -e "${TARGET_ABS}/AGENTS.md" || "$FORCE_AGENTS" -eq 1 ]]; then
+  cp "${SRC_ROOT}/AGENTS.md" "${TARGET_ABS}/AGENTS.md"
+  echo "COPIED:  ${TARGET_ABS}/AGENTS.md"
+else
+  echo "KEPT:    ${TARGET_ABS}/AGENTS.md (use --force-agents to overwrite)"
 fi
 
-if [[ "$ADD_CURSOR" -eq 1 ]]; then
-  mkdir -p "${TARGET_ABS}/.cursor/rules"
-  if [[ ! -e "${TARGET_ABS}/.cursor/rules/agents.mdc" ]]; then
-    cat > "${TARGET_ABS}/.cursor/rules/agents.mdc" <<'EOF'
----
-description: Core repository agent operating protocol (delegates to AGENTS.md)
-alwaysApply: true
----
-Follow the repository contract in `AGENTS.md` and load relevant skills from `.agents/skills/*/SKILL.md` on demand.
-EOF
-    echo "CREATED: ${TARGET_ABS}/.cursor/rules/agents.mdc"
-  fi
+# 2. Install or refresh .agents/skills/ cleanly.
+if [[ ! -e "${TARGET_ABS}/.agents/skills" ]]; then
+  cp -R "${SRC_ROOT}/.agents/skills" "${TARGET_ABS}/.agents/skills"
+  echo "COPIED:  ${TARGET_ABS}/.agents/skills"
+elif [[ "$UPDATE" -eq 1 ]]; then
+  rm -rf "${TARGET_ABS}/.agents/skills"
+  cp -R "${SRC_ROOT}/.agents/skills" "${TARGET_ABS}/.agents/skills"
+  echo "UPDATED: ${TARGET_ABS}/.agents/skills"
+else
+  echo "KEPT:    ${TARGET_ABS}/.agents/skills (use --update to refresh skills)"
 fi
 
+# 3. Optional 1-line GEMINI.md shim (DSH and Antigravity read AGENTS.md natively).
 if [[ "$ADD_GEMINI" -eq 1 ]]; then
   if [[ ! -e "${TARGET_ABS}/GEMINI.md" ]]; then
     printf 'Read and follow `AGENTS.md` as the primary repository operating contract, and load `.agents/skills/*/SKILL.md` on demand.\n' > "${TARGET_ABS}/GEMINI.md"
-    echo "CREATED: ${TARGET_ABS}/GEMINI.md (thin shim)"
-  fi
-fi
-
-if [[ "$ADD_AIDER" -eq 1 ]]; then
-  if [[ ! -e "${TARGET_ABS}/.aider.conf.yml" ]]; then
-    cat > "${TARGET_ABS}/.aider.conf.yml" <<'EOF'
-# Thin shim so Aider (including with DeepSeek models) auto-loads AGENTS.md
-read:
-  - AGENTS.md
-EOF
-    echo "CREATED: ${TARGET_ABS}/.aider.conf.yml (thin shim)"
+    echo "CREATED: ${TARGET_ABS}/GEMINI.md"
   else
-    echo "SKIP (already exists): ${TARGET_ABS}/.aider.conf.yml"
+    echo "KEPT:    ${TARGET_ABS}/GEMINI.md"
   fi
 fi
 
-if [[ "$ADD_CLINE" -eq 1 ]]; then
-  mkdir -p "${TARGET_ABS}/.clinerules"
-  if [[ ! -e "${TARGET_ABS}/.clinerules/agents.md" ]]; then
-    printf 'Follow `AGENTS.md` as the primary repository operating contract, and load `.agents/skills/*/SKILL.md` on demand.\n' > "${TARGET_ABS}/.clinerules/agents.md"
-    echo "CREATED: ${TARGET_ABS}/.clinerules/agents.md (thin shim)"
-  else
-    echo "SKIP (already exists): ${TARGET_ABS}/.clinerules/agents.md"
-  fi
-fi
-
-echo "Done. Next: customize section 5 (Project Commands) in ${TARGET_ABS}/AGENTS.md and run:"
-echo "  python3 ${TARGET_ABS}/scripts/validate_workflow.py --root ${TARGET_ABS}"
+echo "Ready. Fill in Section 4 (Project Context) of ${TARGET_ABS}/AGENTS.md with your project's commands."

@@ -1,51 +1,34 @@
 ---
 name: spec-and-plan
-description: Extract unambiguous requirements, acceptance tests, task graphs, write scopes, and kill criteria before implementing medium/large or ambiguous tasks. Use when requirements are vague ("make it better/faster"), multi-stakeholder, architectural, or high-risk. Skip for crisp single-file fixes.
+description: Use when requirements in an EXISTING codebase are vague, multi-file, or high-risk and need executable acceptance tests, write scopes, and kill criteria before editing. Do NOT use for small single-file fixes or for complex from-scratch scientific/ML/data projects (use zero-to-one-problem-solving instead).
 ---
 
-# Spec and Plan
+# Spec and Plan (Existing Repositories)
 
-Turn ambiguous intent into executable acceptance tests (`SPEC.md`) and a minimal, bounded execution plan (`PLAN.md`) before writing production code.
-
-## When to Use / Skip
-- **Use:** Ambiguous goals, new subsystems, risky refactors, or tasks in an existing codebase where wrong assumptions waste >15 minutes.
-- **Route elsewhere:** Starting a complex/open-ended scientific, ML, signal, vision, or robotics project **from scratch** that needs data/EDA discovery first? Use `.agents/skills/zero-to-one-problem-solving/SKILL.md` instead.
-- **Skip:** Crisp tickets with an existing spec or single-file bug fixes (just reproduce and fix).
+Turn ambiguous intent in an existing codebase into executable acceptance tests and a tight execution plan inside `STATE.md` before writing production code.
 
 ---
 
-## Phase 1: Prior-Art & Environment Recon (5-Minute Cap)
-Before proposing designs, inspect what already exists:
-1. Check repo layout, existing tests, CI/build configs, recent git commits, branches, caches, or archived attempts.
-2. Identify the **2–3 decisive unknowns** whose answers would change the plan.
-3. Run the cheapest read-only probes to resolve them and record verified facts in `FACTS.md` (with paths/counts, never guesses).
+## Phase 1: Codebase Recon (5-Minute Cap, Read-Only)
+1. Inspect existing entry points, tests, build/lint commands, and recent git commits.
+2. Name the **2–3 decisive unknowns** whose answers would change the design.
+3. Run the cheapest read-only probes and record verified paths/facts in `STATE.md`.
 
 ---
 
 ## Phase 2: Requirements Grilling (Only When Ambiguous)
-Follow strict low-friction interview rules:
-1. **One decision at a time** — never dump a 10-question form on the user.
-2. **Lead with a recommendation** — state Option A (recommended) + rationale, then Option B + tradeoff.
-3. **Challenge assumptions** — ask whether bottlenecks or constraints are measured or assumed.
-4. **Convert every answer into an executable acceptance test** (`AT1..ATn`). Anything that cannot be tested is a preference, not a requirement.
-5. **Do not block on minor unknowns** — pick a sensible default, tag it `ASSUMED` with a revisit trigger, and proceed.
-6. **Stop condition:** Stop as soon as every core requirement has a test and further questions will not change the plan. Summarize the spec in ≤10 lines and confirm before building.
-
-Write agreed requirements to `SPEC.md` using [references/templates.md](references/templates.md).
+1. **One decision at a time** — never dump a multi-question form.
+2. **Lead with a recommendation** — Option A (recommended) + rationale vs. Option B + tradeoff.
+3. **Convert answers into executable acceptance tests (`AT1..ATn`).** Untestable wishes are preferences, not requirements.
+4. **Do not block on minor unknowns** — pick a sensible default, tag `ASSUMED`, and move on.
+5. **Alignment Gate:** Summarize the agreed spec & non-goals in ≤10 lines inside `STATE.md` and get approval before editing.
 
 ---
 
-## Phase 3: Execution Planning (`PLAN.md`)
-Produce a concise `PLAN.md` containing:
-1. **Critical path:** Shortest sequence of steps to reach the verified Definition of Done. Cut or defer everything else.
-2. **First decisive test:** The cheapest experiment or failing test that could invalidate the chosen approach early.
-3. **Task graph:** Small incremental tasks (`T1..Tn`), each with:
-   - Concrete deliverable & disjoint file write scope
-   - Exact verification command (how to prove `T_i` is done)
-   - Dependencies
-4. **Kill criteria:** Explicit numeric or behavioral condition that forces stopping and switching approaches instead of grinding.
-5. **Risks & mitigations:** Top 3–5 failure modes and how you will detect them early.
+## Phase 3: Tight Execution Plan & Context Reset
+Record a compact task list in `STATE.md` with:
+- **First decisive check:** Cheapest failing test or probe that validates/falsifies the design early.
+- **Small incremental tasks (`T1..Tn`):** Disjoint file write scope + exact verification command + kill criterion.
+- **Context Reset:** For large features, once `STATE.md` is approved, prompt the user to start a fresh chat (`/clear`) so implementation starts with a clean context window.
 
-> **Decision heuristic:** Prioritize steps by `(expected information × decision weight) / cost`. Build the smallest change that satisfies the acceptance tests (YAGNI).
-
-Load [references/templates.md](references/templates.md) only when creating `BRIEF.md`, `SPEC.md`, or `PLAN.md`.
+Load [references/templates.md](references/templates.md) only if you need the compact `STATE.md` spec/plan layout.
