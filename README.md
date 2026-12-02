@@ -30,7 +30,11 @@ Designed to work unchanged across **Deepseek Harness, Claude Code, Antigravity, 
 .
 ├── AGENTS.md                           # Tier 1: Always-on invariants, task routing & skill catalog (<=100 lines / <=5 KB)
 ├── .agents/skills/                     # Tier 2 & 3: Open Agent Skills standard (loaded on demand)
-│   ├── spec-and-plan/                  # Requirements grilling, SPEC.md, PLAN.md, kill criteria
+│   ├── zero-to-one-problem-solving/    # Complex from-scratch loop: Charter -> Data/EDA -> Grill-Me -> Vertical Slice -> Viz -> Iterate
+│   │   ├── SKILL.md
+│   │   ├── references/                 # Domain playbooks (Neuro, MRI, RF, VLM, Robotics) & artifact templates
+│   │   └── scripts/project_init.py     # Deterministic project scaffolding & iteration advancement CLI
+│   ├── spec-and-plan/                  # Requirements grilling, SPEC.md, PLAN.md, kill criteria (existing repos)
 │   ├── long-running-harness/           # Multi-session continuity (features.json, PROGRESS.md, git checkpoints)
 │   ├── multi-agent-orchestration/      # Disjoint write scopes, spawn contracts, fresh-context verifiers
 │   ├── verify-and-ship/                # Environment parity, adversarial checks, calibrated final report
@@ -64,7 +68,21 @@ Then edit **Section 5 (Project Commands)** in the target repo's `AGENTS.md` with
 - **Codex / Antigravity / OpenCode / Copilot:** Copy or symlink `AGENTS.md` and `.agents/skills/` into your tool's global config directory (e.g., `~/.agents/skills/` or `~/.codex/AGENTS.md`).
 - **Claude Code:** Symlink `~/.agents/skills` → `~/.claude/skills` and point `~/.claude/CLAUDE.md` to `@/path/to/Agents/AGENTS.md`.
 
-### 4. Using the ML Optimization Ledger CLI
+### 4. Starting a Complex From-Scratch Project (`zero-to-one-problem-solving`)
+```bash
+Z2O=.agents/skills/zero-to-one-problem-solving/scripts/project_init.py
+
+# Scaffold Charter, Data Card, Iteration 1 spec, and src/eda/ (after Stage 0 alignment)
+python3 "$Z2O" init ./my-mri-project --name "Accelerated MRI Recon" --domain mri
+
+# Check current alignment & iteration status
+python3 "$Z2O" status ./my-mri-project
+
+# Archive iter_01 spec snapshot and advance cleanly to Iteration 02
+python3 "$Z2O" next-iter ./my-mri-project --goal "Add k-space data consistency layer"
+```
+
+### 5. Using the ML Optimization Ledger CLI
 ```bash
 LEDGER=.agents/skills/ml-optimization/scripts/ledger.py
 

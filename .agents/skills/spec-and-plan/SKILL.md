@@ -8,7 +8,8 @@ description: Extract unambiguous requirements, acceptance tests, task graphs, wr
 Turn ambiguous intent into executable acceptance tests (`SPEC.md`) and a minimal, bounded execution plan (`PLAN.md`) before writing production code.
 
 ## When to Use / Skip
-- **Use:** Ambiguous goals, new subsystems, risky refactors, or tasks where wrong assumptions waste >15 minutes.
+- **Use:** Ambiguous goals, new subsystems, risky refactors, or tasks in an existing codebase where wrong assumptions waste >15 minutes.
+- **Route elsewhere:** Starting a complex/open-ended scientific, ML, signal, vision, or robotics project **from scratch** that needs data/EDA discovery first? Use `.agents/skills/zero-to-one-problem-solving/SKILL.md` instead.
 - **Skip:** Crisp tickets with an existing spec or single-file bug fixes (just reproduce and fix).
 
 ---
